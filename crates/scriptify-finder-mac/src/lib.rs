@@ -23,10 +23,20 @@ pub enum Request {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum MenuEntry {
+    Folder {
+        title: String,
+        entries: Vec<MenuEntry>,
+    },
+    Script(MenuScript),
+}
+
+#[derive(Serialize, Deserialize)]
 pub struct MenuScript {
     pub title: String,
     pub tooltip: Option<String>,
     pub path: String,
 }
 
-pub type Reply = Vec<MenuScript>;
+pub type Reply = Vec<MenuEntry>;

@@ -47,12 +47,19 @@ printf '%s\n' '#!/bin/bash' '# TITLE: Visible test' \
     "test -t 1 && printf '%s\\n' \"\$@\" > '$work/visible'" > ~/scriptify/visible.sh
 "$agent" request '"list"' | grep -q 'Hidden test.*Visible test'
 echo "ok: new scripts are listed"
+mkdir -p ~/scriptify/Group
+printf '%s\n' '#!/bin/bash' '# TITLE: Grouped test' '# SHOW_WINDOW: false' \
+    "printf '%s\\n' \"\$@\" > '$work/grouped'" > ~/scriptify/Group/grouped.sh
+"$agent" request '"list"' | grep -q '"title":"Group","entries":\[{"title":"Grouped test"'
+echo "ok: folders are listed"
 
 request() {
     "$agent" request "{\"run\":{\"script\":\"$HOME/scriptify/$1\",\"paths\":[\"$work/it's a [1].txt\"],\"background\":false}}"
 }
 request hidden.sh
 wait_for "hidden script runs" grep -qxF "$work/it's a [1].txt" "$work/hidden"
+request Group/grouped.sh
+wait_for "script in a folder runs" grep -qxF "$work/it's a [1].txt" "$work/grouped"
 request visible.sh
 wait_for "visible script runs in Terminal" grep -qxF "$work/it's a [1].txt" "$work/visible"
 

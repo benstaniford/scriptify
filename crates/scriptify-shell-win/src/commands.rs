@@ -1,7 +1,7 @@
-//! The "Scriptify" menu item and its submenu.
+//! The "Scriptify" menu item and its submenus.
 
 use crate::{guard, launch};
-use scriptify_core::script::{self, Script};
+use scriptify_core::script::{self, Entry, Folder, Script};
 use scriptify_core::scripts_dir;
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
@@ -21,7 +21,7 @@ use windows_core::{
 
 const SID_SFOLDER_VIEW: GUID = GUID::from_u128(0xcde725b0_ccc9_4519_917e_325d72fab4ce);
 
-/// The Explorer window, shared with the submenu. Explorer clears it when it has finished.
+/// The Explorer window, shared with the submenus. Explorer clears it when it has finished.
 /// `Rc` is safe because the class is registered as apartment-threaded.
 type Site = Rc<RefCell<Option<IUnknown>>>;
 
@@ -63,31 +63,35 @@ impl IExplorerCommand_Impl for RootCommand_Impl {
     /// Reads the scripts folder afresh, so that changes show the next time the menu opens.
     fn EnumSubCommands(&self) -> Result<IEnumExplorerCommand> {
         guard(|| {
-            let scripts = scripts_dir()
+            let entries = scripts_dir()
                 .and_then(|dir| script::scan(&dir).ok())
                 .unwrap_or_default();
-            let mut actions: Vec<Action> = scripts.into_iter().map(Action::Run).collect();
+            let mut actions: Vec<Action> = entries.into_iter().map(Action::from).collect();
             if actions.is_empty() {
                 actions.push(Action::OpenFolder);
             }
-            let commands: Vec<IExplorerCommand> = actions
-                .into_iter()
-                .map(|action| {
-                    SubCommand {
-                        action,
-                        background: self.background,
-                        site: self.site.clone(),
-                    }
-                    .into()
-                })
-                .collect();
-            Ok(CommandList {
-                commands: commands.into(),
-                next: Cell::new(0),
-            }
-            .into())
+            Ok(command_list(actions, self.background, &self.site))
         })
     }
+}
+
+fn command_list(actions: Vec<Action>, background: bool, site: &Site) -> IEnumExplorerCommand {
+    let commands: Vec<IExplorerCommand> = actions
+        .into_iter()
+        .map(|action| {
+            SubCommand {
+                action,
+                background,
+                site: site.clone(),
+            }
+            .into()
+        })
+        .collect();
+    CommandList {
+        commands: commands.into(),
+        next: Cell::new(0),
+    }
+    .into()
 }
 
 impl IObjectWithSite_Impl for RootCommand_Impl {
@@ -113,7 +117,17 @@ impl IObjectWithSite_Impl for RootCommand_Impl {
 
 enum Action {
     Run(Script),
+    Submenu(Folder),
     OpenFolder,
+}
+
+impl From<Entry> for Action {
+    fn from(entry: Entry) -> Self {
+        match entry {
+            Entry::Script(script) => Action::Run(script),
+            Entry::Folder(folder) => Action::Submenu(folder),
+        }
+    }
 }
 
 #[implement(IExplorerCommand)]
@@ -147,6 +161,7 @@ impl IExplorerCommand_Impl for SubCommand_Impl {
     fn GetTitle(&self, _: Ref<'_, IShellItemArray>) -> Result<PWSTR> {
         guard(|| match &self.action {
             Action::Run(script) => com_string(&script.title),
+            Action::Submenu(folder) => com_string(&folder.title),
             Action::OpenFolder => com_string("Open scripts folder"),
         })
     }
@@ -180,6 +195,7 @@ impl IExplorerCommand_Impl for SubCommand_Impl {
                     let paths = self.selection(items.as_ref());
                     launch::run(&script.path, &paths, self.background)
                 }
+                Action::Submenu(_) => return Err(E_NOTIMPL.into()),
                 Action::OpenFolder => launch::open_folder(),
             }
             .map_err(Into::into)
@@ -187,11 +203,21 @@ impl IExplorerCommand_Impl for SubCommand_Impl {
     }
 
     fn GetFlags(&self) -> Result<u32> {
-        Ok(ECF_DEFAULT.0 as u32)
+        let flags = match &self.action {
+            Action::Submenu(_) => ECF_HASSUBCOMMANDS,
+            _ => ECF_DEFAULT,
+        };
+        Ok(flags.0 as u32)
     }
 
     fn EnumSubCommands(&self) -> Result<IEnumExplorerCommand> {
-        Err(E_NOTIMPL.into())
+        guard(|| match &self.action {
+            Action::Submenu(folder) => {
+                let actions = folder.entries.iter().cloned().map(Action::from).collect();
+                Ok(command_list(actions, self.background, &self.site))
+            }
+            _ => Err(E_NOTIMPL.into()),
+        })
     }
 }
 

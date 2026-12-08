@@ -11,8 +11,9 @@ mod logs;
 #[cfg(unix)]
 mod unix;
 
-use scriptify_core::script::{self, Script};
+use scriptify_core::script::{self, Entry, Script};
 use scriptify_core::{scripts_dir, selection};
+use serde_json::{json, Value};
 use std::error::Error;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -84,23 +85,28 @@ fn run_script(args: Vec<OsString>) -> Result<i32> {
 
 fn list() -> Result<i32> {
     let dir = scripts_dir().ok_or("Could not find your home folder.")?;
-    let scripts = match dir.exists() {
+    let entries = match dir.exists() {
         true => script::scan(&dir)?,
         false => Vec::new(),
     };
-    let json: Vec<_> = scripts
-        .iter()
-        .map(|s| {
-            serde_json::json!({
-                "path": s.path.to_string_lossy(),
-                "title": s.title,
-                "tooltip": s.tooltip,
-                "show_window": s.show_window,
-            })
-        })
-        .collect();
-    println!("{}", serde_json::to_string_pretty(&json)?);
+    println!("{}", serde_json::to_string_pretty(&to_json(&entries))?);
     Ok(0)
+}
+
+fn to_json(entries: &[Entry]) -> Value {
+    let entry = |entry: &Entry| match entry {
+        Entry::Folder(f) => json!({
+            "title": f.title,
+            "entries": to_json(&f.entries),
+        }),
+        Entry::Script(s) => json!({
+            "path": s.path.to_string_lossy(),
+            "title": s.title,
+            "tooltip": s.tooltip,
+            "show_window": s.show_window,
+        }),
+    };
+    entries.iter().map(entry).collect()
 }
 
 fn open_folder() -> Result<i32> {

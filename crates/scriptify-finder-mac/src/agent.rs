@@ -1,7 +1,8 @@
 //! Does what the sandboxed extension cannot.
 
-use crate::{MenuScript, Reply, Request};
-use scriptify_core::{script, scripts_dir, selection};
+use crate::{MenuEntry, MenuScript, Reply, Request};
+use scriptify_core::script::{self, Entry};
+use scriptify_core::{scripts_dir, selection};
 use std::error::Error;
 use std::fs::File;
 use std::io::{ErrorKind, Write};
@@ -37,16 +38,24 @@ pub fn handle(request: Request) -> Result<Reply> {
 
 fn list() -> Result<Reply> {
     let dir = scripts_dir().ok_or("Could not find your home folder.")?;
-    let scripts = match script::scan(&dir) {
-        Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
-        scripts => scripts?,
-    };
-    let entry = |s: script::Script| MenuScript {
-        title: s.title,
-        tooltip: s.tooltip,
-        path: s.path.to_string_lossy().into_owned(),
-    };
-    Ok(scripts.into_iter().map(entry).collect())
+    match script::scan(&dir) {
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(Vec::new()),
+        entries => Ok(entries?.into_iter().map(menu_entry).collect()),
+    }
+}
+
+fn menu_entry(entry: Entry) -> MenuEntry {
+    match entry {
+        Entry::Folder(f) => MenuEntry::Folder {
+            title: f.title,
+            entries: f.entries.into_iter().map(menu_entry).collect(),
+        },
+        Entry::Script(s) => MenuEntry::Script(MenuScript {
+            title: s.title,
+            tooltip: s.tooltip,
+            path: s.path.to_string_lossy().into_owned(),
+        }),
+    }
 }
 
 pub fn runner() -> Result<Command> {
