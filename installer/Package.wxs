@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Both must match crates/scriptify-shell-win/src/lib.rs -->
+<?define ItemsClsid = "C59FBAEF-C514-401D-AA35-7B0EDA5D5833" ?>
+<?define BackgroundClsid = "FC01520F-EA6C-45D4-8BE6-E0747490C2DB" ?>
+
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Scriptify"
+           Manufacturer="Ben Staniford"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="C2D6FF61-614D-429A-AC17-FBC123F3EDB5"
+           Scope="perUser">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Scriptify is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Scriptify" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main">
+      <ComponentRef Id="Files" />
+      <ComponentRef Id="Registration" />
+    </Feature>
+
+    <Component Id="Files" Directory="INSTALLFOLDER" Guid="B1BF2C22-5CA2-42B8-88E3-54D37CF43275">
+      <File Id="ShellDll" Source="$(var.BinDir)\scriptify_shell.dll" />
+      <File Id="RunExe" Source="$(var.BinDir)\scriptify-run.exe" />
+      <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\Scriptify" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <Component Id="Registration" Directory="INSTALLFOLDER" Guid="6F584BD6-C875-4BE2-9367-4588CD7AFF3E">
+      <RegistryKey Root="HKCU" Key="Software\Classes">
+        <RegistryKey Key="CLSID\{$(var.ItemsClsid)}">
+          <RegistryValue Value="Scriptify" />
+          <RegistryKey Key="InprocServer32">
+            <RegistryValue Value="[#ShellDll]" />
+            <RegistryValue Name="ThreadingModel" Value="Apartment" />
+          </RegistryKey>
+        </RegistryKey>
+        <RegistryKey Key="CLSID\{$(var.BackgroundClsid)}">
+          <RegistryValue Value="Scriptify (folder background)" />
+          <RegistryKey Key="InprocServer32">
+            <RegistryValue Value="[#ShellDll]" />
+            <RegistryValue Name="ThreadingModel" Value="Apartment" />
+          </RegistryKey>
+        </RegistryKey>
+
+        <RegistryKey Key="*\shell\Scriptify">
+          <RegistryValue Name="ExplorerCommandHandler" Value="{$(var.ItemsClsid)}" />
+          <!-- Without this, Explorer hides the menu when more than 15 items are selected. -->
+          <RegistryValue Name="MultiSelectModel" Value="Player" />
+        </RegistryKey>
+        <RegistryKey Key="Directory\shell\Scriptify">
+          <RegistryValue Name="ExplorerCommandHandler" Value="{$(var.ItemsClsid)}" />
+          <!-- Without this, Explorer hides the menu when more than 15 items are selected. -->
+          <RegistryValue Name="MultiSelectModel" Value="Player" />
+        </RegistryKey>
+        <RegistryKey Key="Drive\shell\Scriptify">
+          <RegistryValue Name="ExplorerCommandHandler" Value="{$(var.ItemsClsid)}" />
+          <!-- Without this, Explorer hides the menu when more than 15 items are selected. -->
+          <RegistryValue Name="MultiSelectModel" Value="Player" />
+        </RegistryKey>
+        <RegistryKey Key="Directory\Background\shell\Scriptify">
+          <RegistryValue Name="ExplorerCommandHandler" Value="{$(var.BackgroundClsid)}" />
+          <!-- Without this, Explorer hides the menu when more than 15 items are selected. -->
+          <RegistryValue Name="MultiSelectModel" Value="Player" />
+        </RegistryKey>
+      </RegistryKey>
+      <RegistryValue Root="HKCU" Key="Software\Scriptify" Name="Registered" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+  </Package>
+</Wix>

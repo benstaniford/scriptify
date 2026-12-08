@@ -1,0 +1,14 @@
+<!-- Build: dotnet build -c Release -p:Platform=x64|arm64 -p:ProductVersion=1.2.3 -p:BinDir=<folder of binaries> -->
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <OutputName>Scriptify</OutputName>
+    <Platform Condition="'$(Platform)' == ''">x64</Platform>
+    <Platforms>x64;arm64</Platforms>
+    <InstallerPlatform>$(Platform)</InstallerPlatform>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">0.1.0</ProductVersion>
+    <BinDir Condition="'$(BinDir)' == ''">$(MSBuildProjectDirectory)\..\target\release</BinDir>
+    <DefineConstants>ProductVersion=$(ProductVersion);BinDir=$(BinDir)</DefineConstants>
+    <!-- These checks assume a per-machine package, and object to files in the user profile. -->
+    <SuppressIces>ICE38;ICE64;ICE91</SuppressIces>
+  </PropertyGroup>
+</Project>
