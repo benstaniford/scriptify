@@ -21,7 +21,9 @@ wait_for() {
     done
     echo "FAILED: $what" >&2
     ls -lR "$work" ~/Library/Logs/Scriptify >&2 || true
-    log show --last 3m --style compact --predicate 'eventMessage CONTAINS[c] "scriptify"' | tail -60 >&2
+    log show --last 3m --style compact --predicate \
+        'process IN {"pkd", "Finder", "scriptify-finder", "scriptify-agent", "amfid", "tccd"} AND eventMessage CONTAINS[c] "scriptify" OR process BEGINSWITH "scriptify" AND messageType IN {"error", "fault"}' |
+        tail -80 | cut -c1-600 >&2
     exit 1
 }
 
@@ -29,6 +31,9 @@ sudo installer -pkg "$1" -target /
 codesign --verify --deep --strict "$app"
 [[ $(lipo -archs "$agent") == arm64 ]]
 
+# The installer turns the extension on a few seconds after it finishes. Checking any sooner could
+# find a process that is about to be stopped.
+sleep 10
 wait_for "extension is enabled" bash -c "pluginkit -m -i io.github.benstaniford.scriptify.finder | grep -q '^+'"
 wait_for "Finder has loaded the extension" pgrep -x scriptify-finder
 
@@ -53,6 +58,7 @@ wait_for "visible script runs in Terminal" grep -qxF "$work/it's a [1].txt" "$wo
 
 # An upgrade must leave a working agent and extension.
 sudo installer -pkg "$1" -target /
+sleep 10
 wait_for "agent replies after upgrade" "$agent" request '"list"'
 wait_for "extension reloads after upgrade" pgrep -x scriptify-finder
 
