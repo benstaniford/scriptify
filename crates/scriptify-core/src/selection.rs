@@ -72,7 +72,10 @@ mod tests {
         let item = [root.join("a").join("b")];
         assert_eq!(working_dir(&item, false), Some(&*root.join("a")));
         assert_eq!(working_dir(&item, true), Some(&*item[0]));
-        assert_eq!(working_dir(&[root.clone()], false), Some(&*root));
+        assert_eq!(
+            working_dir(std::slice::from_ref(&root), false),
+            Some(&*root)
+        );
         assert_eq!(working_dir(&[], false), None);
     }
 }
