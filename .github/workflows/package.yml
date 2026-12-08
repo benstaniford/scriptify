@@ -1,0 +1,53 @@
+name: Package
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Product version, such as 1.2.3
+        type: string
+        default: 0.1.0
+
+permissions:
+  contents: read
+
+jobs:
+  msi:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - platform: x64
+            target: x86_64-pc-windows-msvc
+          - platform: arm64
+            target: aarch64-pc-windows-msvc
+    env:
+      VERSION: ${{ inputs.version }}
+      PLATFORM: ${{ matrix.platform }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build binaries
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          rustup target add $env:TARGET
+          cargo build --release --locked --target $env:TARGET
+      - name: Build MSI
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $bin = "$pwd\target\$env:TARGET\release"
+          dotnet build installer/Scriptify.wixproj -c Release "-p:Platform=$env:PLATFORM" "-p:ProductVersion=$env:VERSION" "-p:BinDir=$bin"
+          $msi = @(Get-ChildItem installer/bin -Recurse -Filter *.msi)
+          if ($msi.Count -ne 1) { throw "Expected one MSI, found $($msi.Count)" }
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item $msi[0] "dist/Scriptify-$env:VERSION-$env:PLATFORM.msi"
+      - name: Install and uninstall
+        if: matrix.platform == 'x64'
+        run: ./installer/smoke-test.ps1 -Msi (Get-Item dist/*.msi).FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msi-${{ matrix.platform }}
+          path: dist/*.msi
+          if-no-files-found: error
