@@ -58,6 +58,6 @@ cargo test
 cargo build --release && dotnet build installer -c Release -p:Platform=x64   # on Windows
 ```
 
-Pushing a tag such as `v1.2.3` builds both MSIs and publishes a release. Explorer keeps the DLL loaded, so upgrading may ask to restart it.
+To release, run `scripts/make-release`. It tags `main` with the next patch version, and the tag makes GitHub Actions build both MSIs and publish a release. For a new major or minor version, push a tag such as `v1.2.0` yourself. Explorer keeps the DLL loaded, so upgrading may ask to restart it.
 
 A new file manager integration needs to list the scripts (`scriptify-run list --json`), write the selected paths to a file separated by NULs, and call `scriptify-run --script <path> --selection <file>`.

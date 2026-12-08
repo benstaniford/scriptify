@@ -1,0 +1,31 @@
+#!/bin/bash
+# Creates the next release by tagging main on the remote with the patch version incremented.
+# Pushing the tag triggers .github/workflows/release.yml, which builds and publishes the MSIs.
+
+set -euo pipefail
+
+# Tagging origin/main means that local, unpushed work can never be released by mistake.
+git fetch origin --tags '+refs/heads/main:refs/remotes/origin/main'
+
+# Only exact v1.2.3 tags count as releases
+LATEST_TAG=$(git tag --list --sort=-v:refname | grep -m1 -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)
+
+if [[ -z "$LATEST_TAG" ]]; then
+  NEW_TAG="v0.1.0"
+else
+  IFS='.' read -r MAJOR MINOR PATCH <<< "${LATEST_TAG#v}"
+  NEW_TAG="v${MAJOR}.${MINOR}.$((PATCH + 1))"
+fi
+
+echo "Latest tag: ${LATEST_TAG:-none}"
+echo "New tag: $NEW_TAG"
+echo "Commit: $(git log -1 --format='%h %s' origin/main)"
+
+git tag "$NEW_TAG" origin/main
+if ! git push origin "refs/tags/$NEW_TAG"; then
+  # Otherwise the next attempt would skip this version.
+  git tag -d "$NEW_TAG"
+  exit 1
+fi
+
+echo "Release $NEW_TAG created and pushed."
