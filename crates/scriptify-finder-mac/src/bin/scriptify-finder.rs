@@ -10,7 +10,7 @@ mod extension {
         FIFinderSync, FIFinderSyncController, FIFinderSyncProtocol, FIMenuKind,
     };
     use objc2_foundation::{NSSet, NSString, NSURL};
-    use scriptify_finder::{port, MenuScript, Request};
+    use scriptify_finder::{port, MenuEntry, MenuScript, Request};
     use std::ffi::{c_char, c_int};
     use std::sync::Mutex;
 
@@ -85,14 +85,9 @@ mod extension {
             let mtm = MainThreadMarker::new()?;
             let submenu = NSMenu::new(mtm);
             match port::send(&Request::List) {
-                Ok(scripts) => {
-                    for (tag, script) in scripts.iter().enumerate() {
-                        let item = add_item(&submenu, &script.title, mtm);
-                        item.setTag(tag as isize);
-                        unsafe { item.setAction(Some(sel!(runScript:))) };
-                        let tooltip = script.tooltip.as_deref().map(NSString::from_str);
-                        item.setToolTip(tooltip.as_deref());
-                    }
+                Ok(entries) => {
+                    let mut scripts = Vec::new();
+                    add_entries(&submenu, entries, &mut scripts, mtm);
                     if scripts.is_empty() {
                         let item = add_item(&submenu, "Open scripts folder", mtm);
                         unsafe { item.setAction(Some(sel!(openFolder:))) };
@@ -132,6 +127,32 @@ mod extension {
                 paths,
                 background: shown.kind == FIMenuKind::ContextualMenuForContainer,
             });
+        }
+    }
+
+    /// Fills a menu and its submenus, adding to `scripts` each script that they show.
+    fn add_entries(
+        menu: &NSMenu,
+        entries: Vec<MenuEntry>,
+        scripts: &mut Vec<MenuScript>,
+        mtm: MainThreadMarker,
+    ) {
+        for entry in entries {
+            match entry {
+                MenuEntry::Folder { title, entries } => {
+                    let submenu = NSMenu::new(mtm);
+                    add_entries(&submenu, entries, scripts, mtm);
+                    add_item(menu, &title, mtm).setSubmenu(Some(&submenu));
+                }
+                MenuEntry::Script(script) => {
+                    let item = add_item(menu, &script.title, mtm);
+                    item.setTag(scripts.len() as isize);
+                    unsafe { item.setAction(Some(sel!(runScript:))) };
+                    let tooltip = script.tooltip.as_deref().map(NSString::from_str);
+                    item.setToolTip(tooltip.as_deref());
+                    scripts.push(script);
+                }
+            }
         }
     }
 

@@ -46,6 +46,8 @@ read -rp "Press Enter to close. "
 
 Tags can follow `#`, `//` or `--`, within the first 8 KB. A file needs a `#!` line or a `TITLE` to be listed. There are more scripts in [`examples`](examples).
 
+To group scripts into submenus, put them in folders. Folders with no scripts in them are left out, as are hidden folders and any more than five deep.
+
 ## How scripts run
 
 - **Arguments:** the script runs once, with each selected path as an argument. Use `"$@"`, with the quotes, to handle spaces.
@@ -81,4 +83,4 @@ installer/macos/build-pkg.sh   # on a Mac
 
 To release, run `scripts/make-release`. It tags `main` with the next patch version, and the tag makes GitHub Actions build the installers and publish a release. For a new major or minor version, push a tag such as `v1.2.0` yourself. Explorer keeps the DLL loaded, so upgrading may ask to restart it.
 
-A new file manager integration needs to list the scripts (`scriptify-run list --json`), write the selected paths to a file separated by NULs, and call `scriptify-run --script <path> --selection <file>`.
+A new file manager integration needs to list the scripts (`scriptify-run list --json`, where an item with `entries` is a submenu), write the selected paths to a file separated by NULs, and call `scriptify-run --script <path> --selection <file>`.

@@ -5,6 +5,8 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 const HEAD_BYTES: u64 = 8 * 1024;
+/// How many submenus deep to look. The whole menu is read whenever it opens, so this must be quick.
+const MAX_DEPTH: usize = 5;
 const COMMENT_PREFIXES: [&str; 3] = ["#", "//", "--"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,16 +44,57 @@ impl Shebang {
     }
 }
 
-/// Lists the scripts in `dir`, sorted by title. Unreadable files are skipped.
-pub fn scan(dir: &Path) -> io::Result<Vec<Script>> {
-    let mut scripts: Vec<Script> = fs::read_dir(dir)?
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| !is_hidden(path) && path.is_file())
-        .filter_map(|path| load(&path).ok().flatten())
-        .collect();
+/// Something in the menu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Entry {
+    Folder(Folder),
+    Script(Script),
+}
+
+/// A submenu. There is always a script somewhere inside.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Folder {
+    pub title: String,
+    pub entries: Vec<Entry>,
+}
+
+/// Lists the scripts in `dir` and the folders that contain any: folders first, each sorted by
+/// title. Unreadable files and folders are skipped.
+pub fn scan(dir: &Path) -> io::Result<Vec<Entry>> {
+    scan_within(dir, &mut Vec::new())
+}
+
+/// `ancestors` are the folders being scanned, so that links cannot make the menu endless.
+fn scan_within(dir: &Path, ancestors: &mut Vec<PathBuf>) -> io::Result<Vec<Entry>> {
+    let real_dir = dir.canonicalize()?;
+    if ancestors.len() > MAX_DEPTH || ancestors.contains(&real_dir) {
+        return Ok(Vec::new());
+    }
+    let (mut folders, mut scripts) = (Vec::new(), Vec::new());
+    let children = fs::read_dir(dir)?;
+    ancestors.push(real_dir);
+    for path in children.flatten().map(|entry| entry.path()) {
+        if is_hidden(&path) {
+            continue;
+        }
+        if path.is_dir() {
+            let entries = scan_within(&path, ancestors).unwrap_or_default();
+            if !entries.is_empty() {
+                let name = path.file_name().unwrap_or_default();
+                let title = name.to_string_lossy().into_owned();
+                folders.push(Folder { title, entries });
+            }
+        } else if path.is_file() {
+            scripts.extend(load(&path).ok().flatten());
+        }
+    }
+    ancestors.pop();
+    folders.sort_by_cached_key(|f| (f.title.to_lowercase(), f.title.clone()));
     scripts.sort_by_cached_key(|s| (s.title.to_lowercase(), s.path.clone()));
-    Ok(scripts)
+    let folders = folders.into_iter().map(Entry::Folder);
+    Ok(folders
+        .chain(scripts.into_iter().map(Entry::Script))
+        .collect())
 }
 
 /// Reads one script. `Ok(None)` means the file is not a script.
@@ -205,8 +248,56 @@ mod tests {
         ] {
             fs::write(dir.join(name), body).unwrap();
         }
-        let titles: Vec<_> = scan(&dir).unwrap().into_iter().map(|s| s.title).collect();
+        let entries = scan(&dir).unwrap();
         fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(titles, ["Alpha", "beta"]);
+        assert_eq!(outline(&entries), "Alpha beta");
+    }
+
+    /// Titles, with the contents of folders in brackets.
+    fn outline(entries: &[Entry]) -> String {
+        let outlines: Vec<_> = entries
+            .iter()
+            .map(|entry| match entry {
+                Entry::Script(s) => s.title.clone(),
+                Entry::Folder(f) => format!("{}({})", f.title, outline(&f.entries)),
+            })
+            .collect();
+        outlines.join(" ")
+    }
+
+    #[test]
+    fn scan_nests_folders_that_contain_scripts() {
+        let dir = std::env::temp_dir().join(format!("scriptify-nest-{}", std::process::id()));
+        for path in [
+            "a.sh",
+            "Zip/z.sh",
+            "images/i.sh",
+            "images/web/w.sh",
+            "only/nested/n.sh",
+            ".git/hidden.sh",
+            "1/2/3/4/5/deepest.sh",
+            "1/2/3/4/5/6/too-deep.sh",
+        ] {
+            let path = dir.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "#!/bin/sh").unwrap();
+        }
+        fs::create_dir_all(dir.join("empty/empty")).unwrap();
+        fs::create_dir_all(dir.join("docs")).unwrap();
+        fs::write(dir.join("docs/README.md"), "hello").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            symlink(&dir, dir.join("Zip/loop")).unwrap();
+            symlink(dir.join("images/web"), dir.join("link")).unwrap();
+        }
+
+        let entries = scan(&dir).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+        let link = if cfg!(unix) { "link(w) " } else { "" };
+        assert_eq!(
+            outline(&entries),
+            format!("1(2(3(4(5(deepest))))) images(web(w) i) {link}only(nested(n)) Zip(z) a")
+        );
     }
 }
