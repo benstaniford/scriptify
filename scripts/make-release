@@ -1,6 +1,6 @@
 #!/bin/bash
 # Creates the next release by tagging main on the remote with the patch version incremented.
-# Pushing the tag triggers .github/workflows/release.yml, which builds and publishes the MSIs.
+# Pushing the tag triggers .github/workflows/release.yml, which builds and publishes the installers.
 
 set -euo pipefail
 

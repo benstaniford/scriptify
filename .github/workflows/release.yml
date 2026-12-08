@@ -35,4 +35,4 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.msi --verify-tag --generate-notes --title "Scriptify $GITHUB_REF_NAME"
+        run: gh release create "$GITHUB_REF_NAME" dist/*.msi dist/*.pkg --verify-tag --generate-notes --title "Scriptify $GITHUB_REF_NAME"

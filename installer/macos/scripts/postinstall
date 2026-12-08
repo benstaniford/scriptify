@@ -1,0 +1,29 @@
+#!/bin/bash
+# Starts Scriptify for whoever is logged in. Other users get the agent when they next log in, and
+# turn the extension on by opening the app.
+
+AGENT=io.github.benstaniford.scriptify.agent
+APPEX=/Applications/Scriptify.app/Contents/PlugIns/ScriptifyFinder.appex
+
+user=$(stat -f %Su /dev/console)
+uid=$(id -u "$user")
+[[ $uid -ge 500 ]] || exit 0
+
+as_user() { launchctl asuser "$uid" sudo -u "$user" "$@"; }
+
+# Replace any agent from an earlier version. It may take a moment to go.
+launchctl bootout "gui/$uid/$AGENT" 2>/dev/null
+for _ in {1..10}; do
+    launchctl bootstrap "gui/$uid" "/Library/LaunchAgents/$AGENT.plist" 2>/dev/null && break
+    sleep 0.5
+done
+
+# When the installer finishes, macOS registers the app again, which stops the extension. So turn
+# the extension on only after that.
+(
+    sleep 5
+    as_user pluginkit -a "$APPEX"
+    as_user /Applications/Scriptify.app/Contents/MacOS/scriptify-agent enable
+) </dev/null >/dev/null 2>&1 &
+disown
+exit 0

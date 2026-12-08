@@ -2,8 +2,14 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg_attr(windows, path = "windows.rs")]
-#[cfg_attr(not(windows), path = "unix.rs")]
+#[cfg_attr(target_os = "macos", path = "macos.rs")]
+#[cfg_attr(not(any(windows, target_os = "macos")), path = "linux.rs")]
 mod platform;
+
+#[cfg(any(windows, target_os = "macos"))]
+mod logs;
+#[cfg(unix)]
+mod unix;
 
 use scriptify_core::script::{self, Script};
 use scriptify_core::{scripts_dir, selection};
@@ -44,13 +50,16 @@ fn run(args: Vec<OsString>) -> Result<i32> {
 }
 
 fn run_script(args: Vec<OsString>) -> Result<i32> {
-    let (mut script, mut selection_file, mut background) = (None, None, false);
+    let (mut script, mut selection_file) = (None, None);
+    let (mut background, mut in_terminal) = (false, false);
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--script") => script = args.next().map(PathBuf::from),
             Some("--selection") => selection_file = args.next().map(PathBuf::from),
             Some("--background") => background = true,
+            // Used by the runner itself, having opened a terminal.
+            Some("--in-terminal") => in_terminal = true,
             _ => return Err(USAGE.into()),
         }
     }
@@ -67,7 +76,10 @@ fn run_script(args: Vec<OsString>) -> Result<i32> {
     let script: Script = script::load(&script)
         .map_err(|e| format!("Could not read {}: {e}", script.display()))?
         .ok_or_else(|| format!("{} is not a script.", script.display()))?;
-    platform::run(&script, &paths, cwd)
+    match in_terminal {
+        true => platform::run_in_terminal(&script, &paths, cwd),
+        false => platform::run(&script, &paths, cwd),
+    }
 }
 
 fn list() -> Result<i32> {

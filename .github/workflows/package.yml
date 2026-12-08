@@ -51,3 +51,19 @@ jobs:
           name: msi-${{ matrix.platform }}
           path: dist/*.msi
           if-no-files-found: error
+
+  pkg:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: installer/macos/build-pkg.sh "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-arm64
+          path: dist/*.pkg
+          if-no-files-found: error
+      - name: Install, try out and uninstall
+        run: installer/macos/smoke-test.sh dist/*.pkg
