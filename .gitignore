@@ -26,3 +26,4 @@ rustc-ice-*.txt
 # Installer output
 installer/bin/
 installer/obj/
+dist/

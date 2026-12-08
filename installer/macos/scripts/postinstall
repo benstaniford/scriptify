@@ -1,0 +1,26 @@
+#!/bin/bash
+# Starts Scriptify for whoever is logged in. Other users get the agent when they next log in, and
+# turn the extension on by opening the app.
+
+AGENT=io.github.benstaniford.scriptify.agent
+EXTENSION=io.github.benstaniford.scriptify.finder
+APPEX=/Applications/Scriptify.app/Contents/PlugIns/ScriptifyFinder.appex
+
+user=$(stat -f %Su /dev/console)
+uid=$(id -u "$user")
+[[ $uid -ge 500 ]] || exit 0
+
+as_user() { launchctl asuser "$uid" sudo -u "$user" "$@"; }
+
+# Replace any agent from an earlier version. It may take a moment to go.
+launchctl bootout "gui/$uid/$AGENT" 2>/dev/null
+for _ in {1..10}; do
+    launchctl bootstrap "gui/$uid" "/Library/LaunchAgents/$AGENT.plist" 2>/dev/null && break
+    sleep 0.5
+done
+
+# Turning the extension off and on makes Finder load the new version.
+as_user pluginkit -a "$APPEX"
+as_user pluginkit -e ignore -i "$EXTENSION"
+as_user pluginkit -e use -i "$EXTENSION"
+exit 0

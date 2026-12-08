@@ -1,14 +1,13 @@
-use crate::Result;
+use crate::{logs, Result};
 use scriptify_core::quoting;
 use scriptify_core::script::Script;
 use scriptify_core::windows_interpreter::{self, Host};
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{Read, Write};
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
 use std::{env, ptr};
 use windows_sys::Win32::Foundation::BOOL;
 use windows_sys::Win32::System::Console::{
@@ -20,7 +19,6 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-const LOGS_KEPT: usize = 50;
 
 pub fn run(script: &Script, paths: &[PathBuf], cwd: &Path) -> Result<i32> {
     let interpreter = windows_interpreter::resolve(script.shebang.as_ref(), &System)
@@ -40,6 +38,11 @@ pub fn run(script: &Script, paths: &[PathBuf], cwd: &Path) -> Result<i32> {
     } else {
         run_hidden(script, command)
     }
+}
+
+/// The runner opens its own console, so is never called back from one.
+pub fn run_in_terminal(script: &Script, paths: &[PathBuf], cwd: &Path) -> Result<i32> {
+    run(script, paths, cwd)
 }
 
 pub fn report_error(message: &str) {
@@ -105,17 +108,7 @@ fn run_hidden(script: &Script, mut command: Command) -> Result<i32> {
     let dir = PathBuf::from(env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set.")?)
         .join("Scriptify")
         .join("logs");
-    fs::create_dir_all(&dir)?;
-    prune_logs(&dir);
-
-    let name = script
-        .path
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy();
-    let time = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis();
-    let log_path = dir.join(format!("{name}-{time}-{}.log", std::process::id()));
-    let log = File::create(&log_path)?;
+    let (log_path, log) = logs::create(&dir, script)?;
 
     let code = command
         .creation_flags(CREATE_NO_WINDOW)
@@ -127,11 +120,7 @@ fn run_hidden(script: &Script, mut command: Command) -> Result<i32> {
         .code()
         .unwrap_or(1);
     if code != 0 {
-        report_error(&format!(
-            "\"{}\" exited with code {code}.\n\nIts output is in:\n{}",
-            script.title,
-            log_path.display()
-        ));
+        report_error(&logs::failure_message(script, code, &log_path));
     }
     Ok(code)
 }
@@ -141,21 +130,6 @@ fn start_error(command: &Command, error: std::io::Error) -> String {
         "Could not start {}: {error}",
         command.get_program().to_string_lossy()
     )
-}
-
-/// Makes room for a new log by deleting the oldest.
-fn prune_logs(dir: &Path) {
-    let mut logs: Vec<_> = fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
-        .collect();
-    logs.sort();
-    let excess = (logs.len() + 1).saturating_sub(LOGS_KEPT);
-    for (_, path) in &logs[..excess] {
-        let _ = fs::remove_file(path);
-    }
 }
 
 fn wide(s: &str) -> Vec<u16> {

@@ -49,6 +49,7 @@ impl Fixture {
             .args(extra)
             .env("SCRIPTIFY_NO_DIALOGS", "1")
             .env("LOCALAPPDATA", &self.0)
+            .env("HOME", &self.0)
             .env("PYTHONUTF8", "1")
             .output()
             .unwrap();

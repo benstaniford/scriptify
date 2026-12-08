@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>io.github.benstaniford.scriptify.agent</string>
+    <key>AssociatedBundleIdentifiers</key><string>io.github.benstaniford.scriptify</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Applications/Scriptify.app/Contents/MacOS/scriptify-agent</string>
+        <string>agent</string>
+    </array>
+    <!-- Started when the extension first uses this port. -->
+    <key>MachServices</key>
+    <dict><key>io.github.benstaniford.scriptify.agent</key><true/></dict>
+    <!-- Scripts run at normal speed, and survive the agent being replaced. -->
+    <key>ProcessType</key><string>Interactive</string>
+    <key>AbandonProcessGroup</key><true/>
+</dict>
+</plist>
